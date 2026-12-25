@@ -157,7 +157,7 @@ async def cmd_run(args: list[str]):
         if spider.profile:
             logger.info("  [主页] %s  粉丝:%s",
                         spider.profile.nickname,
-                        f"{spider.profile.follower_count:,}")
+                        spider.profile.follower_count)
 
         logger.info("  [存储] %d 条视频入库", new_videos)
         total_videos += new_videos

@@ -1,5 +1,10 @@
 # 抖音作品提取：开发与发布交接
 
+**2026-12-25 · v1.1.23** 作者页可独立导出已添加的全部主页。页面调用
+`POST /api/creators/export-xlsx/save`，按 `creators.id` 顺序读取已有资料，由 `creator_export.py` 输出 12 列。
+首列是完整主页链接，与导入功能兼容。添加时间由 SQLite UTC 转成本机时间，最后成功提取时间沿用本机时间。
+此功能无需迁移数据库。回归测试见 `test_creator_export.py`。以下 v1.1.22 的发布与测试记录仅供回溯。
+
 本文件的接手入口为 [00-READ-FIRST.md](00-READ-FIRST.md)。截至 2026-11-01，正式 Latest 为 **v1.1.22**；
 该版 Release 标签 `v1.1.22` 指向源码提交
 `f56424a9434bb3ee305d4e05fac36c46c81b453b`；后续文档提交不会移动旧标签或替换旧安装包。

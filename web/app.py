@@ -29,10 +29,11 @@ from db import (
     delete_absent_comments, clear_creator_list, clear_topic_results, upsert_topic_result, list_topic_results,
     clear_single_video_results, upsert_single_video_result, list_single_video_results,
 )
-from spider import DouyinSpider, SESSION_DIR
+from spider import DouyinSpider, Profile, SESSION_DIR
 from topic_spider import DouyinTopicSpider, normalise_topic_input
 from single_video_spider import DouyinSingleVideoSpider
 from extraction_pause import wait_if_paused
+from creator_export import creator_workbook
 from utils import resolve_secuid, async_resolve_secuid
 
 logger = logging.getLogger(__name__)
@@ -106,16 +107,7 @@ def render(name: str, **ctx) -> HTMLResponse:
 
 def _profile_from_user(user: dict) -> dict:
     """将抖音作者接口中的 user 字段转换为本程序保存的资料格式。"""
-    avatar_list = user.get("avatar_medium", {}).get("url_list") or user.get("avatar_thumb", {}).get("url_list") or []
-    return {
-        "nickname": str(user.get("nickname", "") or ""),
-        "douyin_id": str(user.get("unique_id") or user.get("short_id") or ""),
-        "avatar_url": avatar_list[0] if avatar_list else "",
-        "follower_count": int(user.get("follower_count", 0) or 0),
-        "following_count": int(user.get("following_count", 0) or 0),
-        "total_likes": int(user.get("total_favorited", 0) or 0),
-        "bio": str(user.get("signature", "") or ""),
-    }
+    return Profile.from_user(user).to_dict()
 
 
 def _read_creator_profiles_visible(sec_uids: list[str]) -> dict[str, tuple[dict | None, str | None]]:
@@ -485,6 +477,61 @@ async def api_list_creators():
     return {"creators": list_creators()}
 
 
+def _choose_creator_export_path() -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    dialog = tk.Tk()
+    try:
+        dialog.withdraw()
+        dialog.attributes("-topmost", True)
+        return filedialog.asksaveasfilename(
+            parent=dialog, title="保存主页表格", defaultextension=".xlsx",
+            initialfile="抖音作者主页.xlsx", filetypes=[("Excel 工作簿", "*.xlsx")],
+            confirmoverwrite=True,
+        )
+    finally:
+        dialog.destroy()
+
+
+@app.post("/api/creators/export-xlsx/save")
+def api_save_creators_xlsx():
+    """在工作线程选择路径并保存快照，避免阻塞提取进度和暂停操作。"""
+    from tempfile import NamedTemporaryFile
+
+    creators = list_creators()
+    if not creators:
+        return JSONResponse({"error": "请先添加作者主页"}, 400)
+    temporary = None
+    try:
+        name = _choose_creator_export_path()
+        if not name:
+            return {"ok": False, "cancelled": True}
+        path = Path(name)
+        if path.suffix.lower() != ".xlsx":
+            return JSONResponse({"error": "请将主页表格保存为 .xlsx 文件"}, 400)
+        content = creator_workbook(creators)
+        # 先在同目录写完，再替换用户在另存为窗口确认的文件，避免写入中断损坏旧表。
+        with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(content)
+        temporary.replace(path)
+        temporary = None
+        return {"ok": True, "path": str(path), "count": len(creators),
+                "unread": sum(not c.get("nickname") for c in creators)}
+    except PermissionError:
+        return JSONResponse({"error": "无法保存主页表格，请关闭已打开的同名文件或换一个位置"}, 500)
+    except Exception:
+        logger.exception("导出主页表格失败")
+        return JSONResponse({"error": "导出主页表格失败，请检查保存位置和磁盘空间后重试"}, 500)
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("主页表格临时文件清理失败", exc_info=True)
+
+
 @app.delete("/api/creators")
 async def api_clear_creator_list():
     """清空作者主页列表和作者作品结果；话题提取结果保留。"""
@@ -628,6 +675,9 @@ async def api_run_fetch(creator_id: int = None, creator_ids: list[int] | None = 
             profile = spider.profile.to_dict() if spider.profile else None
             if spider._error:
                 return [], None, spider._error
+            if batch_count != len(videos):
+                # 分页回调可能写入失败。保留已入库结果，不覆盖上一次成功提取的时间。
+                return [], None, "部分作品未能入库，请检查磁盘空间后重试"
             return batch_count, profile, None
         finally:
             loop.close()

@@ -1,5 +1,9 @@
 # 新电脑 Codex：从这里接手抖音作品提取
 
+**2026-12-25 · v1.1.23** 新增“导出主页表格”。当前下载入口、操作与完整包校验值见 [README](README.md)，
+导出逻辑见 `creator_export.py`、`web/app.py` 和 `test_creator_export.py`。
+下文涉及 v1.1.22 的版本号、提交和哈希为历史记录。维护时请重新核对线上清单与正式 Release。
+
 本文件是接手入口，不是发布许可。先读 [README](README.md) 了解用户如何安装和使用，再读
 [HANDOFF](HANDOFF.md) 了解模块、数据和已知问题，最后按[新电脑与发布指南](docs/RELEASE-GUIDE.md)
 配置开发环境或准备发布。三份文档与实时平台状态可能不同；动手前重新核对远端。

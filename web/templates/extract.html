@@ -5,7 +5,13 @@
   <h2 style="font-size:18px">添加作者主页</h2>
   <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><span id="author-summary" style="font-size:14px;color:var(--text-secondary)">已添加 0 位 · 已读取 0 位 · 未读取 0 位</span><button id="refresh-unread" class="btn btn-outline btn-sm" onclick="refreshUnread()" disabled>一键读取未读取资料</button></div>
   <textarea id="author-urls" rows="6" placeholder="一行一个抖音作者主页链接&#10;https://www.douyin.com/user/xxx" style="width:100%;box-sizing:border-box;resize:vertical"></textarea>
-  <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><label class="btn btn-outline btn-sm" style="cursor:pointer">导入 Excel / CSV<input id="file" type="file" accept=".xlsx,.csv" hidden onchange="importFile()"></label><button id="add-authors" class="btn btn-primary" onclick="addAuthors()">添加作者主页</button><button id="clear-authors" class="btn btn-outline btn-sm" onclick="clearAuthors()" disabled>清空主页列表</button><span id="author-status" style="font-size:13px;color:var(--text-secondary)"></span></div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
+    <label class="btn btn-outline btn-sm" style="cursor:pointer">导入 Excel / CSV<input id="file" type="file" accept=".xlsx,.csv" hidden onchange="importFile()"></label>
+    <button id="add-authors" class="btn btn-primary" onclick="addAuthors()">添加作者主页</button>
+    <button id="export-authors" class="btn btn-outline btn-sm" onclick="exportAuthors()" title="将全部已添加的主页保存为 Excel，无需提取作品" disabled>导出主页表格</button>
+    <button id="clear-authors" class="btn btn-outline btn-sm" onclick="clearAuthors()" disabled>清空主页列表</button>
+    <span id="author-status" role="status" style="font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere"></span>
+  </div>
   <div style="overflow:auto;margin-top:16px"><table class="table" id="author-table"><thead><tr><th>作者</th><th>粉丝数</th><th>关注数</th><th>资料状态</th><th>作者主页</th><th>操作</th></tr></thead><tbody><tr><td colspan="6" style="color:var(--text-secondary)">暂未添加作者主页。</td></tr></tbody></table></div>
 </section>
 <section style="max-width:1100px;margin:34px auto;border-top:1px solid var(--border);padding-top:24px">
@@ -16,13 +22,72 @@
 </section>
 <section style="max-width:1100px;margin:34px auto"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 style="margin:0;font-size:18px">提取结果</h2><div style="display:flex;gap:8px;align-items:center"><button id="download-selected" class="btn btn-outline btn-sm" onclick="downloadSelected()" style="display:none" disabled>下载勾选视频</button><a id="export" class="btn btn-outline btn-sm" href="#" style="display:none">导出 CSV</a><button id="export-xlsx" class="btn btn-outline btn-sm" onclick="exportXlsx()" style="display:none">导出 XLSX</button></div></div><div style="overflow:auto;margin-top:12px"><table class="table" id="result-table"><thead><tr><th>选择</th><th>作者抖音号</th><th>发布时间</th><th>标题</th><th>播放量</th><th>点赞数</th><th>评论总数</th><th>作品链接</th></tr></thead><tbody><tr><td colspan="8" style="color:var(--text-secondary)">提取到的作品会即时显示在这里。</td></tr></tbody></table></div></section>
 <script>
-let authorCount=0; const fmt=v=>Number(v||0).toLocaleString();
+let authorCount=0, exportingAuthors=false;
+const fmt=v=>Number(v||0).toLocaleString();
 let extractTimer=null,resultsLoading=false,downloadTimer=null,extractPending=false;
 function toggleFilter(){const b=document.getElementById('filters'),o=b.style.display!=='none';b.style.display=o?'none':'block';document.getElementById('filter-button').textContent=o?'筛选日期':'收起筛选'}
 function useCountMode(){const n=document.getElementById('top-count'),s=document.getElementById('start-at'),e=document.getElementById('end-at'),active=Number(n.value)>0;s.disabled=active;e.disabled=active;if(active){s.value='';e.value=''}}
 function useDateMode(){const s=document.getElementById('start-at').value,e=document.getElementById('end-at').value;if(s||e)document.getElementById('top-count').value=''}
 async function importFile(){const f=document.getElementById('file').files[0];if(!f)return;const d=new FormData();d.append('file',f);document.getElementById('author-status').textContent='读取中…';const r=await fetch('/api/import-file',{method:'POST',body:d}),j=await r.json();if(!r.ok)return document.getElementById('author-status').textContent=j.error||'导入失败';document.getElementById('author-urls').value=j.urls;document.getElementById('author-status').textContent=`已载入 ${j.count} 条链接，点击“添加作者主页”确认。`}
-async function loadAuthors(){const r=await fetch('/api/creators'),j=await r.json(),rows=j.creators||[];authorCount=rows.length;const unread=rows.filter(x=>!x.nickname).length,read=authorCount-unread;document.getElementById('author-summary').textContent=`已添加 ${authorCount} 位 · 已读取 ${read} 位 · 未读取 ${unread} 位`;document.getElementById('refresh-unread').disabled=!unread;document.getElementById('clear-authors').disabled=!authorCount;document.getElementById('extract').disabled=!authorCount;document.getElementById('status').textContent=authorCount?`已添加 ${authorCount} 位作者，请设置日期后提取。`:'请先添加作者主页。';const b=document.querySelector('#author-table tbody');b.innerHTML='';if(!rows.length)b.innerHTML='<tr><td colspan="6" style="color:var(--text-secondary)">暂未添加作者主页。</td></tr>';for(const x of rows){const tr=document.createElement('tr');[x.nickname||'资料未读取',x.nickname?fmt(x.follower_count):'—',x.nickname?fmt(x.following_count):'—',x.nickname?'已读取':'资料未读取'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td)});const link=document.createElement('td'),a=document.createElement('a');a.href=`https://www.douyin.com/user/${x.sec_uid}`;a.target='_blank';a.rel='noopener';a.textContent='打开主页';link.appendChild(a);tr.appendChild(link);const action=document.createElement('td'),button=document.createElement('button');button.className='btn btn-outline btn-sm';button.textContent='刷新资料';button.onclick=()=>refreshProfile(x.id,button);action.appendChild(button);tr.appendChild(action);b.appendChild(tr)}}
+async function loadAuthors(){
+  const r=await fetch('/api/creators'),j=await r.json(),rows=j.creators||[];
+  authorCount=rows.length;
+  const unread=rows.filter(x=>!x.nickname).length,read=authorCount-unread;
+  document.getElementById('author-summary').textContent=`已添加 ${authorCount} 位 · 已读取 ${read} 位 · 未读取 ${unread} 位`;
+  document.getElementById('refresh-unread').disabled=!unread;
+  document.getElementById('export-authors').disabled=!authorCount||exportingAuthors;
+  document.getElementById('clear-authors').disabled=!authorCount;
+  if(!extractPending&&!extractTimer){
+    document.getElementById('extract').disabled=!authorCount;
+    document.getElementById('status').textContent=authorCount?`已添加 ${authorCount} 位作者，可直接导出主页表格，或设置提取条件。`:'请先添加作者主页。';
+  }
+  const body=document.querySelector('#author-table tbody');
+  body.replaceChildren();
+  if(!rows.length)body.innerHTML='<tr><td colspan="6" style="color:var(--text-secondary)">暂未添加作者主页。</td></tr>';
+  for(const x of rows){
+    const row=body.insertRow();
+    const count=value=>x.nickname&&value!=null?fmt(value):'—';
+    for(const value of [x.nickname||'资料未读取',count(x.follower_count),count(x.following_count),x.nickname?'已读取':'资料未读取']){
+      row.insertCell().textContent=value;
+    }
+    const link=document.createElement('a');
+    link.href=`https://www.douyin.com/user/${x.sec_uid}`;
+    link.target='_blank';
+    link.rel='noopener';
+    link.textContent='打开主页';
+    row.insertCell().appendChild(link);
+    const button=document.createElement('button');
+    button.className='btn btn-outline btn-sm';
+    button.textContent='刷新资料';
+    button.onclick=()=>refreshProfile(x.id,button);
+    row.insertCell().appendChild(button);
+  }
+}
+
+async function exportAuthors(){
+  if(!authorCount||exportingAuthors)return;
+  const button=document.getElementById('export-authors'),status=document.getElementById('author-status');
+  exportingAuthors=true;
+  button.disabled=true;
+  button.textContent='导出中…';
+  status.textContent='请选择主页表格的保存位置。';
+  try{
+    const response=await fetch('/api/creators/export-xlsx/save',{method:'POST'});
+    const result=await response.json();
+    if(result.cancelled){status.textContent='已取消导出主页表格。';return}
+    if(!response.ok||!result.ok)throw new Error(result.error||'导出主页表格失败');
+    const unread=result.unread?`（${result.unread} 位资料未读取）`:'';
+    status.textContent=`已导出 ${result.count} 位作者的主页资料${unread}至 ${result.path}`;
+    showToast(`已导出 ${result.count} 位作者的主页资料`,'success');
+  }catch(error){
+    status.textContent=error.message;
+    showToast('导出主页表格失败','error');
+  }finally{
+    exportingAuthors=false;
+    button.textContent='导出主页表格';
+    button.disabled=!authorCount;
+  }
+}
 async function refreshProfile(id,button){button.disabled=true;button.textContent='读取中…';try{const r=await fetch(`/api/creators/${id}/refresh-profile`,{method:'POST'}),j=await r.json();if(!r.ok)throw new Error(j.error||'资料读取失败');showToast('作者资料已刷新','success');await loadAuthors()}catch(e){showToast(e.message,'error');button.disabled=false;button.textContent='刷新资料'}}
 async function refreshUnread(){const b=document.getElementById('refresh-unread');b.disabled=true;b.textContent='读取中…';document.getElementById('author-status').textContent='正在依次读取未读取作者资料，请勿关闭程序。';try{const r=await fetch('/api/creators/refresh-unread',{method:'POST'}),j=await r.json();if(!r.ok)throw new Error(j.error||'读取失败');document.getElementById('author-status').textContent=`本次读取 ${j.total} 位：成功 ${j.refreshed} 位，未读取 ${j.failed.length} 位。`;await loadAuthors()}catch(e){document.getElementById('author-status').textContent=e.message;showToast(e.message,'error');b.disabled=false;b.textContent='一键读取未读取资料'}}
 async function addAuthors(){const u=document.getElementById('author-urls').value.trim();if(!u)return showToast('请粘贴或导入作者主页链接','warning');const b=document.getElementById('add-authors');b.disabled=true;b.textContent='添加中…';document.getElementById('author-status').textContent='正在打开作者主页并读取资料…';try{const r=await fetch('/api/creators/add-profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({urls:u})}),j=await r.json();if(!r.ok)throw new Error(j.error||'添加失败');document.getElementById('author-urls').value='';document.getElementById('author-status').textContent=`已添加 ${j.added.length} 位作者`+(j.failed?.length?`；${j.failed.length} 项资料未完整读取`:'');await loadAuthors()}catch(e){document.getElementById('author-status').textContent=e.message;showToast(e.message,'error')}finally{b.disabled=false;b.textContent='添加作者主页'}}

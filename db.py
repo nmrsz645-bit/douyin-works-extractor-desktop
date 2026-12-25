@@ -191,7 +191,7 @@ def remove_creator(identifier: str):
 def list_creators() -> list[dict]:
     with get_db() as db:
         rows = db.execute("""
-            SELECT id, name, sec_uid, platform, enabled, last_fetched_at,
+            SELECT id, name, sec_uid, platform, enabled, added_at, last_fetched_at,
                    nickname, avatar_url, follower_count, following_count, total_likes, bio, douyin_id
             FROM creators ORDER BY id
         """).fetchall()
@@ -216,22 +216,26 @@ def rename_creator(creator_id: int, new_name: str) -> bool:
 
 
 def update_creator_profile(creator_id: int, profile: dict):
-    """更新博主主页公开信息（昵称、头像、粉丝等）"""
+    """部分作品只附带昵称。缺失字段保留上次读取值，首次读取不采用旧库默认的 0。"""
     with get_db() as db:
         db.execute("""
             UPDATE creators SET
-                nickname = ?, avatar_url = ?,
-                follower_count = ?, following_count = ?,
-                total_likes = ?, bio = ?, douyin_id = ?
+                nickname = COALESCE(NULLIF(?, ''), nickname),
+                avatar_url = COALESCE(NULLIF(?, ''), avatar_url),
+                follower_count = COALESCE(?, CASE WHEN nickname <> '' THEN follower_count END),
+                following_count = COALESCE(?, CASE WHEN nickname <> '' THEN following_count END),
+                total_likes = COALESCE(?, CASE WHEN nickname <> '' THEN total_likes END),
+                bio = COALESCE(?, bio),
+                douyin_id = COALESCE(NULLIF(?, ''), douyin_id)
             WHERE id = ?
         """, (
             profile.get("nickname"),
             profile.get("avatar_url"),
-            profile.get("follower_count", 0),
-            profile.get("following_count", 0),
-            profile.get("total_likes", 0),
+            profile.get("follower_count"),
+            profile.get("following_count"),
+            profile.get("total_likes"),
             profile.get("bio"),
-            profile.get("douyin_id", ""),
+            profile.get("douyin_id"),
             creator_id,
         ))
         db.commit()

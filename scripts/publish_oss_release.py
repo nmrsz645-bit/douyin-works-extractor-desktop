@@ -118,6 +118,11 @@ def main() -> int:
         return 0
 
     bucket = build_bucket(args.bucket, args.endpoint)
+    # A tag build can follow a manual release. Never replace its verified
+    # versioned files or switch the manifests to a different build.
+    for key in (full_key, update_key):
+        if bucket.object_exists(key):
+            raise FileExistsError(f"Release ZIP already exists, refusing to republish: {key}")
     # Immutable ZIPs first.  Do not advertise the release until both return a
     # matching remote size.
     upload_and_verify(bucket, full, full_key)

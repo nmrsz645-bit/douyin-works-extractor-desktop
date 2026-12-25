@@ -1,22 +1,22 @@
 # 抖音作品提取（Windows 桌面版）
 
-截至 2026-11-01 核对的稳定版：**v1.1.22**。程序可从作者主页、话题和单个作品链接提取公开可见的作品资料，
+**v1.1.23** 支持独立导出作者主页表格。程序可从作者主页、话题和单个作品链接提取公开可见的作品资料，
 导出 XLSX，并将可访问的视频保存到按作者归档的目录。界面在 Windows 原生窗口中打开；
 程序只在本机 `127.0.0.1` 启动一个随机端口的服务。
 
 | 入口 | 链接 |
 | --- | --- |
 | 新电脑 Codex 接手入口 | [00-READ-FIRST.md](00-READ-FIRST.md) |
-| 完整版（新用户下载） | [v1.1.22 Windows x64 ZIP](https://github.com/nmrsz645-bit/douyin-works-extractor-desktop/releases/download/v1.1.22/douyin-works-extractor-1.1.22-windows-x64.zip) |
+| 完整版（新用户下载） | [v1.1.23 Windows x64 ZIP](https://github.com/nmrsz645-bit/douyin-works-extractor-desktop/releases/download/v1.1.23/douyin-works-extractor-1.1.23-windows-x64.zip) |
 | 发布说明与历史版本 | [GitHub Releases](https://github.com/nmrsz645-bit/douyin-works-extractor-desktop/releases) |
 | 开发与发布交接 | [HANDOFF.md](HANDOFF.md) |
 | 新 Windows 电脑接手、更新与网站发布 | [docs/RELEASE-GUIDE.md](docs/RELEASE-GUIDE.md) |
 
-该完整包 SHA-256：`f478f4087b94eedd8bf2f2f28c01b4718aff03be500da63c842bd7535a6ed190`。
+该完整包 SHA-256：`18f1a3be8a04d5bf85ede90b24d3d577147dbb947aaeb65f677d5128e131ec36`。
 PowerShell 可用 `Get-FileHash .\douyin-works-extractor-1.1.22-windows-x64.zip -Algorithm SHA256` 核对。
-此哈希对应已发布的 v1.1.22 原包；不要把源码目录的旧 `dist/` 当成最新版。
+此哈希对应 v1.1.23 Windows 完整包。请从上方链接下载，也可前往[软件下载站](https://download.luotuoqiluotuozhaoma.com/)。
 仓库另有 `backup-handoff-1.1.22-20261031` **备份预发布**，其中候选包并非正式安装或更新包；
-新用户仍以上述 v1.1.22 正式完整包为准。
+新用户请使用上述 v1.1.23 正式完整包。
 
 ## 安装与首次配置
 
@@ -35,7 +35,15 @@ PowerShell 可用 `Get-FileHash .\douyin-works-extractor-1.1.22-windows-x64.zip 
 
 在“作者提取”页，每行粘贴一个作者主页链接，或导入首列为主页链接的 `.xlsx`/`.csv`，
 点击“添加作者主页”。程序会读取作者资料；未读取到资料时可点“刷新资料”或“一键读取未读取资料”。
-然后选择**发布时间范围**，或填写“每位作者提取前几条”，点击“全部提取”。
+
+点击 **“导出主页表格”** 选择 Excel 文件的保存位置。无需先提取作品。导出按添加顺序包含全部已添加的主页，
+每个作者唯一 ID 一行，同名不同 ID 的作者分别保留。表格包含作者主页链接、作者昵称、抖音号、粉丝数、
+关注数、总获赞数、个人简介、头像链接、作者唯一ID、添加时间、最后提取时间和资料状态。
+导出使用本机已有资料，不会重新联网读取。总获赞数来自作者主页。未读取的作者仍保留链接、唯一 ID 和添加时间，
+没有成功提取过作品时最后提取时间留空。时间按本机时间显示。主页链接可直接点击，
+也可通过“导入 Excel / CSV”重新载入第一列链接，历史资料和提取时间不会从表格恢复。
+
+需要提取作品时，选择**发布时间范围**，或填写“每位作者提取前几条”，点击“全部提取”。
 两种筛选方式互斥。结果会逐步显示作者抖音号、发布时间、标题、播放量、点赞数、评论总数和作品链接。
 可导出 CSV 或通过“导出 XLSX”选择保存位置。
 

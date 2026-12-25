@@ -20,10 +20,31 @@ class Profile:
     nickname: str
     douyin_id: str
     avatar_url: str
-    follower_count: int
-    following_count: int
-    total_likes: int
-    bio: str
+    follower_count: int | None
+    following_count: int | None
+    total_likes: int | None
+    bio: str | None
+
+    @classmethod
+    def from_user(cls, user: dict) -> "Profile":
+        """添加主页、刷新资料和提取作品使用同一口径，缺失的计数与真实 0 分开。"""
+        def count(key: str) -> int | None:
+            try:
+                return int(user.get(key))
+            except (TypeError, ValueError):
+                return None
+
+        avatars = ((user.get("avatar_medium") or {}).get("url_list")
+                   or (user.get("avatar_thumb") or {}).get("url_list") or [])
+        return cls(
+            nickname=str(user.get("nickname") or ""),
+            douyin_id=str(user.get("unique_id") or user.get("short_id") or ""),
+            avatar_url=avatars[0] if avatars else "",
+            follower_count=count("follower_count"),
+            following_count=count("following_count"),
+            total_likes=count("total_favorited"),
+            bio=user.get("signature"),
+        )
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -150,25 +171,10 @@ class DouyinSpider:
             if not self.target_sec_uid or author_sec_uid != self.target_sec_uid:
                 continue
             # Profile fallback: extract from first video's author
-            if self.profile is None:
-                if author:
-                    avatar_list = (
-                        author.get("avatar_medium", {}).get("url_list")
-                        or author.get("avatar_thumb", {}).get("url_list")
-                        or []
-                    )
-                    self.profile = Profile(
-                        nickname=author.get("nickname", ""),
-                        douyin_id=str(author.get("unique_id") or author.get("short_id") or ""),
-                        avatar_url=avatar_list[0] if avatar_list else "",
-                        follower_count=author.get("follower_count", 0),
-                        following_count=author.get("following_count", 0),
-                        total_likes=author.get("total_favorited", 0),
-                        bio=author.get("signature", ""),
-                    )
-                    logger.info("  [主页(fallback)] %s  粉丝:%s",
-                                self.profile.nickname,
-                                f"{self.profile.follower_count:,}")
+            if self.profile is None and author:
+                self.profile = Profile.from_user(author)
+                logger.info("  [主页(fallback)] %s  粉丝:%s",
+                            self.profile.nickname, self.profile.follower_count)
 
             publish_time = int(aweme.get("create_time", 0) or 0)
             if self.start_ts is not None and publish_time < self.start_ts:
@@ -223,19 +229,8 @@ class DouyinSpider:
         profile_sec_uid = str(user.get("sec_uid", ""))
         if profile_sec_uid and self.target_sec_uid and profile_sec_uid != self.target_sec_uid:
             return
-        avatar_list = user.get("avatar_medium", {}).get("url_list") or user.get("avatar_thumb", {}).get("url_list") or []
-        self.profile = Profile(
-            nickname=user.get("nickname", ""),
-            douyin_id=str(user.get("unique_id") or user.get("short_id") or ""),
-            avatar_url=avatar_list[0] if avatar_list else "",
-            follower_count=user.get("follower_count", 0),
-            following_count=user.get("following_count", 0),
-            total_likes=user.get("total_favorited", 0),
-            bio=user.get("signature", ""),
-        )
-        logger.info("  [主页] %s  粉丝:%s",
-                    self.profile.nickname,
-                    f"{self.profile.follower_count:,}")
+        self.profile = Profile.from_user(user)
+        logger.info("  [主页] %s  粉丝:%s", self.profile.nickname, self.profile.follower_count)
 
     async def _scroll_naturally(self, page: Page):
         vp = page.viewport_size or {"width": 1920, "height": 1080}
